@@ -7,7 +7,7 @@ param (
         [Parameter(Mandatory=$true, HelpMessage="Enter your client ID.")]
         [string]$ClientId,
 
-        [string[]]$scopes = @("User.ReadWrite.All", "Directory.Read.All", ""),  
+        [string[]]$scopes = @("User.ReadWrite.All", "Directory.Read.All"),  
 
         [string]$PrivilegedRole = 'Administrator',
 
