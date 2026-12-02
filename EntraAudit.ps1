@@ -56,9 +56,13 @@ param (
     
     #Check if password policies are at risk
     Write-Host "=== Risky password policies check ===" 
-    $PasswordAtRiskUsers = Get-MgUser -All | Where-Object {
-        $_.PasswordPolicies -contains "DisablePasswordExpiration", "DisableStrongPassword"
-    }
+    # PasswordPolicies and Department are NOT returned by default, so request them with -Property.
+    $AllUsers = Get-MgUser -All -Property Id, DisplayName, UserPrincipalName, Department, PasswordPolicies
+
+    # PasswordPolicies is ONE comma-separated string, so search inside the string with -match.
+    $PasswordAtRiskUsers = @($AllUsers | Where-Object {
+        $_.PasswordPolicies -match "DisablePasswordExpiration|DisableStrongPassword"
+    })
 
     if (-not $PasswordAtRiskUsers) {
         Write-Host "There is no user with password policies at risk. $([char]0x2713)" -ForegroundColor Green
@@ -69,7 +73,7 @@ param (
     }
 
     #Check if any user with password never expire enabled
-    $PasswordNeverExpireUsers = Get-MgUser -All -Property UserPrincipalName, Id, PasswordPolicies | Select-Object Id, UserPrincipalName, @{N="PasswordNeverExpires";E={$_.PasswordPolicies -contains "DisablePasswordExpiration"}} | Where-Object {$_.PasswordNeverExpires}
+    $PasswordNeverExpireUsers = @($AllUsers | Where-Object { $_.PasswordPolicies -match "DisablePasswordExpiration" } | Select-Object Id, UserPrincipalName)
     
     Write-Host "`n=== Password never expire check === " -NoNewLine 
 
@@ -109,13 +113,13 @@ $Style = @"
     $Check2 = if ( $null -eq $PasswordAtRiskUsers -or $PasswordAtRiskUsers.Count -eq 0 ) {
             "<h2>Risky Password Policies:</h2><p>No risky policies found. Monitor consistently.</p>"
             } else {
-            $PasswordAtRiskUsers | ConvertTo-Html -Fragment -PreContent "<h2>Risky Password Policies:</h2>"
+            $PasswordAtRiskUsers | Select-Object DisplayName, UserPrincipalName, Department, PasswordPolicies | ConvertTo-Html -Fragment -PreContent "<h2>Risky Password Policies:</h2>"
             }
                    
-    $Check3 = if ( $null -eq $PasswordNeverExpireUsers -or $PasswordNeverExpireUsers -eq 0 ) {
+    $Check3 = if ( $PasswordNeverExpireUsers.Count -eq 0 ) {
             "<h2>Password Never Expire Check:</h2><p>No user with password never expire found.</p>" 
             } else { 
-            $PasswordNeverExpireUsers | ConvertTo-Html -Fragment -PreContent "<h2>Password Never Expire Check:</h2>" "<p>Found user(s) with 'Password Never Expire' enabled:</p>"
+            $PasswordNeverExpireUsers | ConvertTo-Html -Fragment -PreContent "<h2>Password Never Expire Check:</h2><p>Found user(s) with 'Password Never Expire' enabled:</p>"
             }
         
     ConvertTo-Html -Title "Entra ID Security Audit Report" -Head $Style -Body ($Check1 + $Check2 + $Check3) | Out-File -FilePath $OutPath -Encoding utf8
